@@ -144,7 +144,12 @@ const fait = (ref) => {
   if (aTermine()) return true;
   return !(estEchec(p.resultat) && p.aRevoir === true);
 };
-const toutFait = () => etat.scenarios.length > 0 && etat.scenarios.every((s) => fait(s.ref));
+/* Facultatifs (19/11/2026) : un scénario marqué « facultatif » dans le plan
+   (l'exploration libre) se voit, s'ouvre à tout moment et se consigne comme
+   les autres, mais il ne compte nulle part : ni dans l'avancement, ni dans
+   l'ordre des scénarios, ni pour « J'ai terminé ». */
+const obligatoires = () => etat.scenarios.filter((s) => !s.facultatif);
+const toutFait = () => { const o = obligatoires(); return o.length > 0 && o.every((s) => fait(s.ref)); };
 
 /* --------------------------------------------------------------------------
    La fin de test
@@ -174,19 +179,19 @@ const dateCourte = (d) => (d ? d.toLocaleDateString('fr-FR', { day: 'numeric', m
    comme déroulé : il ne rebloque pas la suite. */
 const ouvrable = (ref) => {
   const i = etat.scenarios.findIndex((s) => s.ref === ref);
-  if (i <= 0) return true;
-  return etat.scenarios.slice(0, i).every((s) => etat.passages.has(s.ref) || estPasse(s.ref));
+  if (i <= 0 || etat.scenarios[i].facultatif) return true;
+  return etat.scenarios.slice(0, i).every((s) => s.facultatif || etat.passages.has(s.ref) || estPasse(s.ref));
 };
 
-const prochain = () => etat.scenarios.find((s) => !etat.passages.has(s.ref) && !estPasse(s.ref))
-  || etat.scenarios.find((s) => !etat.passages.has(s.ref)) || null;
+const prochain = () => obligatoires().find((s) => !etat.passages.has(s.ref) && !estPasse(s.ref))
+  || obligatoires().find((s) => !etat.passages.has(s.ref)) || null;
 
 /* Ce qu'il a à faire maintenant : le premier scénario qui n'est pas fait,
    à rejouer compris, en laissant pour la fin ceux qu'il a passés. Quand
    il ne reste qu'eux, le premier passé revient. */
-const aFaire = () => etat.scenarios.find((s) => !fait(s.ref) && !estPasse(s.ref))
-  || etat.scenarios.find((s) => !fait(s.ref)) || null;
-const nombrePasses = () => etat.scenarios.filter((s) => estPasse(s.ref)).length;
+const aFaire = () => obligatoires().find((s) => !fait(s.ref) && !estPasse(s.ref))
+  || obligatoires().find((s) => !fait(s.ref)) || null;
+const nombrePasses = () => obligatoires().filter((s) => estPasse(s.ref)).length;
 
 /* Ce que le rail dit de l'accès, en bas. */
 const etatAcces = () => {
@@ -203,7 +208,7 @@ const etatAcces = () => {
 };
 
 const finTestHtml = () => {
-  const total = etat.scenarios.length;
+  const total = obligatoires().length;
   if (!total) return '';
   if (aTermine()) {
     const fin = finAcces();
@@ -304,7 +309,7 @@ const magasinsHtml = () => {
 };
 
 const terminer = async (moi) => {
-  const total = etat.scenarios.length;
+  const total = obligatoires().length;
   /* Les deux questions sur le test viennent de la source du questionnaire :
      ce qui est demandé ici est ce que le Cockpit et le Hub restituent. */
   const [qNote, qCommentaire] = FAMILLES_AVIS.test.questions;
@@ -415,8 +420,8 @@ const choixCampagneHtml = () => {
 };
 
 const enTete = (moi, campagne) => {
-  const total = etat.scenarios.length;
-  const faits = etat.scenarios.filter((s) => fait(s.ref)).length;
+  const total = obligatoires().length;
+  const faits = obligatoires().filter((s) => fait(s.ref)).length;
   const part = total ? Math.round((faits / total) * 100) : 0;
   return `
   <header class="testeur-tete">
@@ -523,7 +528,7 @@ const legendeTesteur = () => ['vide', 'ok', 'ko', 'revoir', 'na']
 const pageCampagne = (moi) => {
   const campagne = etat.campagne;
   /* Sur l'icône de l'application : ce qui reste à dérouler. */
-  if (window.capmediaBureau) window.capmediaBureau.compte(campagne ? etat.scenarios.filter((s) => !fait(s.ref)).length : 0);
+  if (window.capmediaBureau) window.capmediaBureau.compte(campagne ? obligatoires().filter((s) => !fait(s.ref)).length : 0);
   /* Ses identifiants et son compte de test : lus une fois par campagne,
      pour que les feuilles des scénarios proposent le bon geste. */
   if (campagne) chargerIdentifiants(moi);
@@ -694,7 +699,7 @@ const afficherTemps = () => {
 
 const compter = () => {
   const r = { ok: 0, ko: 0, na: 0, revoir: 0, reste: 0 };
-  etat.scenarios.forEach((s) => {
+  obligatoires().forEach((s) => {
     const p = etat.passages.get(s.ref);
     if (!p) { r.reste += 1; return; }
     if (!fait(s.ref)) { r.revoir += 1; r.reste += 1; return; }
@@ -1001,7 +1006,7 @@ const decouverteFaite = (moi) => { const v = lireParcours(moi); return v === 'fi
 const etapesTesteur = (moi) => {
   const a = etat.avis || {};
   const r = compter();
-  const total = etat.scenarios.length;
+  const total = obligatoires().length;
   const ficheOk = Boolean(moi.ficheValidee) || fichePrete;
   return [
     { cle: 'fiche', titre: 'Ma fiche', texte: 'Qui vous êtes et sur quels appareils vous testez.', fait: ficheOk },
@@ -1480,7 +1485,7 @@ const ouvrirFeuille = (s, moi, { apres = null } = {}) => {
   const p = etat.passages.get(s.ref);
   const v = tableauTesteur({ scenarios: [s], passages: etat.passages }).familles[0].cases[0].etat;
   const fige = aTermine();
-  const rang = etat.scenarios.findIndex((x) => x.ref === s.ref) + 1;
+  const rang = obligatoires().findIndex((x) => x.ref === s.ref) + 1;
   regarder(s.ref);
   /* À rejouer après la fin : ses résultats sont figés, il ne peut plus
      rien poser. On ne lui demande donc pas de le refaire. */
@@ -1491,7 +1496,7 @@ const ouvrirFeuille = (s, moi, { apres = null } = {}) => {
     ? `<p class="fs-plateforme">À faire sur <strong>${echapper(PLATEFORMES_TESTEUR[s.plateforme] || s.plateforme)}</strong></p>`
     : fige ? '' : choixPlateformeHtml({ dansFeuille: true });
   const m = modale({
-    titre: s.titre, sousTitre: [s.id || s.ref, s.blocLibelle, PRIORITES_TESTEUR[s.priorite], rang ? `${rang} sur ${etat.scenarios.length}` : ''].filter(Boolean).join(' · '), scenario: true,
+    titre: s.titre, sousTitre: [s.id || s.ref, s.blocLibelle, s.facultatif ? 'Facultatif' : PRIORITES_TESTEUR[s.priorite], s.facultatif ? '' : (rang ? `${rang} sur ${obligatoires().length}` : '')].filter(Boolean).join(' · '), scenario: true,
     corps: `
       ${apres ? `<p class="fs-enchaine">${echapper(apres.s.id || apres.s.ref)} enregistré : ${echapper((VERDICTS_TESTEUR[apres.resultat] || {}).libelle || '')}. Voici le suivant.</p>` : ''}
       ${alerte}

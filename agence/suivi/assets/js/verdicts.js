@@ -586,6 +586,7 @@ export const scenariosDuTesteur = ({ sections = [], cles = [], socle = [] }) => 
       titre: sc.titre || sc.id, etapes: sc.etapes || '', attendu: sc.attendu || '',
       priorite: sc.priorite || '', type: sc.type || '', qui: sc.qui, aspect,
       section: s.id, sectionTitre: s.titre || s.id, bloc: s.id, blocLibelle: s.titre || s.id,
+      facultatif: sc.facultatif === true,
       rang: parPriorite
         ? [dansSocle.has(sc.id) ? 0 : 1, sc.priorite in RANG_PRIORITE ? RANG_PRIORITE[sc.priorite] : 3, k.plateforme === 'web' ? 1 : 0, rangGroupe(s.groupe), Number(s.ordre) || 0, s.id, rang]
         : [rangGroupe(s.groupe), Number(s.ordre) || 0, s.id, k.plateforme === 'web' ? 1 : 0, rang],

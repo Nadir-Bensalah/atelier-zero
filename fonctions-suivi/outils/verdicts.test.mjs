@@ -301,6 +301,12 @@ console.log('\n== Une campagne sur le plan (modèle du 03/10/2026)');
   egal(r.ecartees.join(','), 'b-f-002__ios,a-f-001__ios,z-f-001__ios', 'écartées et dites : un robot seul, une plateforme non déclarée, un scénario disparu');
   const premier = r.scenarios[0];
   egal([premier.id, premier.plateforme, premier.section, premier.blocLibelle, premier.etapes, premier.attendu, premier.priorite].join('|'), 'a-f-002|ios|a|Section A|Étapes a-f-002|Attendu a-f-002|haute', 'chaque ligne porte le scénario, sa plateforme, sa section, ses étapes, l attendu et la priorité');
+  egal(r.scenarios.map((s) => s.facultatif).join(','), 'false,false,false,false,false', 'sans marque dans le plan, aucun scénario n est facultatif');
+  /* Facultatif (19/11/2026) : l'exploration libre se voit chez le testeur, marquée, sans compter. */
+  const explo = scenariosDuTesteur({ sections: [{ id: 'exploration', titre: 'Exploration', aspects: { fonctionnel: [{ ...SC('exploration-f-001', 'humain', ['ios', 'android']), facultatif: true }], technique: [], ux: [], securite: [] } }], cles: ['exploration-f-001__ios'] });
+  egal(explo.scenarios.map((s) => `${s.ref}:${s.facultatif}`).join(','), 'exploration-f-001__ios:true', 'un scénario marqué facultatif dans le plan arrive chez le testeur avec sa marque');
+  const sansQui = scenariosDuTesteur({ sections: [{ id: 'exploration', titre: 'Exploration', aspects: { fonctionnel: [{ ...SC('exploration-f-001', 'humain', ['ios']), qui: undefined }], technique: [], ux: [], securite: [] } }], cles: ['exploration-f-001__ios'] });
+  egal(sansQui.ecartees.join(','), 'exploration-f-001__ios', 'sans « qui », le scénario est écarté (la panne de l exploration jusqu au 19/11)');
 
   /* La grille de l'équipe et du client sur une campagne répartie. */
   const sections = [
